@@ -1,0 +1,16 @@
+# Dependencies
+node_modules/
+
+# Environment secrets
+.env
+backend/.env
+frontend/.env
+
+# Build outputs & logs
+frontend/dist/
+*.tsbuildinfo
+*.log
+
+# OS / IDE junk
+.DS_Store
+Thumbs.db

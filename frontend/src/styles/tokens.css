@@ -1,0 +1,34 @@
+:root {
+  /* Крафтовое ателье · OLALAВкусная страна */
+  --bg-canvas: #faf5ee;
+  --bg-surface: #f2e7d8;
+  --bg-surface-deep: #eadac7;
+  --bg-card: #fffdf9;
+  --bg-dark: #2c1b12;
+
+  --text-primary: #2c1b12;
+  --text-secondary: #6e5446;
+  --text-on-dark: #faf5ee;
+  --text-muted-dark: #d7c3b3;
+
+  --accent-primary: #b45e38;
+  --accent-primary-hover: #9a4c2a;
+  --accent-soft: #f1d8c5;
+  --accent-sage: #4a6350;
+  --accent-sage-bg: #e9efe6;
+
+  --border-subtle: #e3d4c3;
+  --border-strong: #cfb8a0;
+
+  --font-display: 'Cormorant Garamond', Georgia, serif;
+  --font-body: 'Golos Text', system-ui, -apple-system, sans-serif;
+
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --radius-pill: 999px;
+
+  --shadow-card: 0 10px 28px rgba(44, 27, 18, 0.06);
+  --shadow-hover: 0 16px 36px rgba(44, 27, 18, 0.1);
+  --container-max: 1280px;
+}
