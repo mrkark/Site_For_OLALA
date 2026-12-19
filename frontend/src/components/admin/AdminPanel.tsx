@@ -331,6 +331,7 @@ export function AdminPanel({ onBackToSite, onCatalogMutated }: Props) {
             onClick={() => {
               localStorage.removeItem('olala_admin_token');
               setToken('');
+              onBackToSite();
             }}
           >
             <LogOut size={16} /> Выйти
