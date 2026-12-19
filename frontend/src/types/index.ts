@@ -51,13 +51,14 @@ export interface CartItem {
 export interface OrderRecord {
   id: number;
   orderNumber: string;
-  accessToken: string;
+  accessToken?: string;
   orderType: 'ready' | 'custom' | 'mixed';
   status: 'new' | 'confirmed' | 'in_work' | 'ready' | 'completed' | 'cancelled';
   estimatedPrice: number | null;
   desiredDate: string;
   meetingNote: string;
   createdAt: string;
+  updatedAt?: string | null;
   customer: {
     fullName: string;
     phone: string;

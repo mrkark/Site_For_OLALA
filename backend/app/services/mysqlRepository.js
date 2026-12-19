@@ -1,8 +1,9 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import mysql from 'mysql2/promise';
 import { config } from '../core/config.js';
 import { hashPassword } from '../core/auth.js';
-import { formatProductRow, generateOrderIdentifiers, slugify } from './mappers.js';
+import { formatProductRow, generateOrderIdentifiers, slugify, validateLeadDate, phonesMatch } from './mappers.js';
 
 export class MysqlRepository {
   constructor() {
@@ -73,13 +74,21 @@ export class MysqlRepository {
     }
 
     // Seed sample products if empty
+    const seedsDir = path.join(config.paths.projectRoot, 'database', 'seeds');
     const [prodRows] = await this.pool.query('SELECT COUNT(*) AS cnt FROM products');
     if (prodRows[0].cnt === 0) {
-      const seedFile = config.paths.migrationsFile.replace('migrations\\001_init.sql', 'seeds\\001_seed.sql').replace('migrations/001_init.sql', 'seeds/001_seed.sql');
+      const seedFile = path.join(seedsDir, '001_seed.sql');
       if (fs.existsSync(seedFile)) {
         const seedSql = fs.readFileSync(seedFile, 'utf8');
         await this.pool.query(seedSql);
       }
+    }
+
+    // Idempotent catalog expansion from Instagram (safe to run on every start, never overrides admin edits)
+    const expansionFile = path.join(seedsDir, '002_catalog_expansion.sql');
+    if (fs.existsSync(expansionFile)) {
+      const expansionSql = fs.readFileSync(expansionFile, 'utf8');
+      await this.pool.query(expansionSql);
     }
   }
 
@@ -273,6 +282,7 @@ export class MysqlRepository {
       await conn.beginTransaction();
 
       // Upsert customer by phone (no registration friction)
+      const telegramChatId = customer.telegramChatId ? String(customer.telegramChatId) : null;
       const [existingCustomers] = await conn.query(
         'SELECT id FROM customers WHERE phone = ? LIMIT 1',
         [customer.phone],
@@ -281,13 +291,17 @@ export class MysqlRepository {
       if (existingCustomers.length) {
         customerId = existingCustomers[0].id;
         await conn.query(
-          'UPDATE customers SET full_name = ?, telegram_username = COALESCE(?, telegram_username) WHERE id = ?',
-          [customer.fullName, customer.telegramUsername || null, customerId],
+          `UPDATE customers
+           SET full_name = ?,
+               telegram_username = COALESCE(?, telegram_username),
+               telegram_chat_id = COALESCE(?, telegram_chat_id)
+           WHERE id = ?`,
+          [customer.fullName, customer.telegramUsername || null, telegramChatId, customerId],
         );
       } else {
         const [custRes] = await conn.query(
-          'INSERT INTO customers (full_name, phone, telegram_username) VALUES (?, ?, ?)',
-          [customer.fullName, customer.phone, customer.telegramUsername || null],
+          'INSERT INTO customers (full_name, phone, telegram_username, telegram_chat_id) VALUES (?, ?, ?, ?)',
+          [customer.fullName, customer.phone, customer.telegramUsername || null, telegramChatId],
         );
         customerId = custRes.insertId;
       }
@@ -295,16 +309,25 @@ export class MysqlRepository {
       // Resolve item prices from authoritative catalog
       const resolvedItems = [];
       let estimatedPrice = 0;
+      let requiredLeadDays = 3;
       for (const item of items) {
         const [prodRows] = await conn.query(
-          'SELECT id, title, price FROM products WHERE id = ? AND is_active = 1 LIMIT 1',
+          'SELECT id, title, price, lead_days FROM products WHERE id = ? AND is_active = 1 LIMIT 1',
           [Number(item.productId)],
         );
-        if (!prodRows.length) continue;
-        const qty = Math.max(1, Number(item.quantity || 1));
+        if (!prodRows.length) {
+          throw new Error('Один или несколько выбранных товаров недоступны. Обновите корзину и попробуйте снова.');
+        }
+        const qty = Math.max(1, Math.trunc(Number(item.quantity || 1)));
         const unitPrice = Number(prodRows[0].price);
+        requiredLeadDays = Math.max(requiredLeadDays, Number(prodRows[0].lead_days || 3));
         estimatedPrice += unitPrice * qty;
         resolvedItems.push({ productId: prodRows[0].id, title: prodRows[0].title, quantity: qty, unitPrice });
+      }
+
+      const dateCheck = validateLeadDate(desiredDate, requiredLeadDays);
+      if (!dateCheck.valid) {
+        throw new Error(dateCheck.message);
       }
 
       const orderType =
@@ -367,6 +390,24 @@ export class MysqlRepository {
     await this.pool.query('UPDATE orders SET tg_message_id = ? WHERE id = ?', [tgMessageId, orderId]);
   }
 
+  async getCustomerTelegramChatIdByOrderId(orderId) {
+    const [rows] = await this.pool.query(
+      `SELECT c.telegram_chat_id AS chatId
+       FROM orders o
+       JOIN customers c ON c.id = o.customer_id
+       WHERE o.id = ? LIMIT 1`,
+      [orderId],
+    );
+    if (!rows.length || rows[0].chatId === null || rows[0].chatId === undefined) return null;
+    return String(rows[0].chatId);
+  }
+
+  async getOrderById(orderId) {
+    const [rows] = await this.pool.query('SELECT order_number AS orderNumber FROM orders WHERE id = ? LIMIT 1', [orderId]);
+    if (!rows.length) return null;
+    return this.getOrderByNumber(rows[0].orderNumber);
+  }
+
   async getOrderByNumber(orderNumber, accessToken = null) {
     const [rows] = await this.pool.query(
       `SELECT o.*, c.full_name AS customerName, c.phone AS customerPhone, c.telegram_username AS customerTelegram
@@ -405,6 +446,7 @@ export class MysqlRepository {
       meetingNote: ord.meeting_note || '',
       tgMessageId: ord.tg_message_id,
       createdAt: ord.created_at,
+      updatedAt: ord.updated_at,
       customer: {
         fullName: ord.customerName,
         phone: ord.customerPhone,
@@ -421,6 +463,23 @@ export class MysqlRepository {
     );
     const detailed = [];
     for (const r of rows) {
+      const full = await this.getOrderByNumber(r.orderNumber);
+      if (full) detailed.push(full);
+    }
+    return detailed;
+  }
+
+  async listActiveOrdersByPhone(phone) {
+    const [rows] = await this.pool.query(
+      `SELECT o.order_number AS orderNumber, c.phone AS customerPhone
+       FROM orders o
+       JOIN customers c ON c.id = o.customer_id
+       WHERE o.status <> 'completed'
+       ORDER BY o.created_at DESC, o.id DESC`,
+    );
+    const detailed = [];
+    for (const r of rows) {
+      if (!phonesMatch(r.customerPhone, phone)) continue;
       const full = await this.getOrderByNumber(r.orderNumber);
       if (full) detailed.push(full);
     }

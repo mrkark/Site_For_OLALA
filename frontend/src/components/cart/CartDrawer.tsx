@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { X, Trash2, Send, CheckCircle2, ExternalLink } from 'lucide-react';
+import { X, Trash2, Send, CheckCircle2, ExternalLink, Phone, Instagram } from 'lucide-react';
 import type { CartItem, CustomOrderDraft } from '../../types';
 import { submitOrder } from '../../lib/api';
+import { CONTACTS } from '../../lib/contacts';
 
 interface Props {
   isOpen: boolean;
@@ -15,10 +16,18 @@ interface Props {
   onNavigateTracking: (url: string) => void;
 }
 
+function formatLocalDate(d: Date) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 function getMinDateIso(daysAhead = 3) {
   const d = new Date();
+  d.setHours(0, 0, 0, 0);
   d.setDate(d.getDate() + daysAhead);
-  return d.toISOString().slice(0, 10);
+  return formatLocalDate(d);
 }
 
 export function CartDrawer({
@@ -31,11 +40,12 @@ export function CartDrawer({
   onOrderSuccess,
   onNavigateTracking,
 }: Props) {
-  const minDate = getMinDateIso(3);
+  const minLeadDays = Math.max(3, ...items.map((it) => it.product.leadDays || 3));
+  const minDate = getMinDateIso(minLeadDays);
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [telegramUsername, setTelegramUsername] = useState('');
-  const [desiredDate, setDesiredDate] = useState(getMinDateIso(4));
+  const [desiredDate, setDesiredDate] = useState(getMinDateIso(Math.max(4, minLeadDays)));
   const [meetingNote, setMeetingNote] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,6 +54,12 @@ export function CartDrawer({
     trackingUrl: string;
     tgSent: boolean;
   } | null>(null);
+
+  useEffect(() => {
+    if (desiredDate && desiredDate < minDate) {
+      setDesiredDate(minDate);
+    }
+  }, [minDate, desiredDate]);
 
   const totalReady = items.reduce((sum, it) => sum + it.product.price * it.quantity, 0);
 
@@ -157,6 +173,22 @@ export function CartDrawer({
                   Кондитер свяжется с вами для подтверждения деталей и времени встречи. Оплата —
                   лично при передаче заказа.
                 </p>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 16px', fontSize: '0.875rem' }}>
+                  <a
+                    href={CONTACTS.phoneHref}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--accent-primary)', fontWeight: 600 }}
+                  >
+                    <Phone size={15} /> {CONTACTS.phoneDisplay}
+                  </a>
+                  <a
+                    href={CONTACTS.instagramUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--accent-primary)', fontWeight: 600 }}
+                  >
+                    <Instagram size={15} /> {CONTACTS.instagramHandle}
+                  </a>
+                </div>
                 <button
                   type="button"
                   className="btn btn-primary"
@@ -169,6 +201,10 @@ export function CartDrawer({
                 >
                   <ExternalLink size={16} /> Открыть страницу статуса заказа
                 </button>
+                <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                  Статус также можно проверить позже в разделе «Статус заказа» по номеру телефона,
+                  указанному при оформлении.
+                </p>
               </div>
             ) : (
               <>
@@ -237,7 +273,7 @@ export function CartDrawer({
                         }}
                       >
                         <div style={{ fontSize: '0.875rem' }}>
-                          <div style={{ fontWeight: 600 }}>Индивидуальный заказ</div>
+                          <div style={{ fontWeight: 600 }}>Индивидуальный заказ (отдельная заявка)</div>
                           <div style={{ color: 'var(--text-secondary)' }}>
                             {customDraft.productKind === 'zephyr'
                               ? 'Зефирный букет'
@@ -303,7 +339,7 @@ export function CartDrawer({
                     </div>
 
                     <label className="field-group">
-                      <span className="field-label">Желаемая дата готовности * (от 3 дней)</span>
+                      <span className="field-label">Желаемая дата готовности * (от {minLeadDays} дн.)</span>
                       <input
                         type="date"
                         className="field-input"

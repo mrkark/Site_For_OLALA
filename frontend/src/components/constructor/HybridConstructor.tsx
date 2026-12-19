@@ -20,21 +20,33 @@ const SIZE_OPTIONS = ['Мини (9–11 шт.)', 'Размер M (15–19 шт.)
 const FLAVOR_OPTIONS = ['Яблоко-малина', 'Чёрная смородина', 'Ваниль-мята', 'Пряный имбирь и мёд'];
 const PALETTE_OPTIONS = ['Нежно-розовая', 'Кремово-пудровая', 'Ягодный акцент', 'Подберёт кондитер'];
 
+type DraftForm = Omit<CustomOrderDraft, 'productKind'> & {
+  productKind: CustomOrderDraft['productKind'] | '';
+};
+
+function createInitialForm(draft: CustomOrderDraft | null): DraftForm {
+  if (draft) return { ...draft };
+  return {
+    productKind: '',
+    sizeOption: '',
+    flavorProfile: '',
+    colorPalette: '',
+    gingerbreadText: '',
+    occasion: '',
+    budgetRange: '',
+    wishes: '',
+    referenceFile: null,
+    referencePreviewUrl: null,
+  };
+}
+
 export function HybridConstructor({ draft, onSaveDraft, onOpenCheckoutWithDraft }: Props) {
-  const [form, setForm] = useState<CustomOrderDraft>(
-    draft || {
-      productKind: 'zephyr',
-      sizeOption: 'Размер M (15–19 шт.)',
-      flavorProfile: 'Яблоко-малина',
-      colorPalette: '',
-      gingerbreadText: '',
-      occasion: '',
-      budgetRange: '',
-      wishes: '',
-      referenceFile: null,
-      referencePreviewUrl: null,
-    },
-  );
+  const [form, setForm] = useState<DraftForm>(() => createInitialForm(draft));
+  const canSubmit = form.productKind !== '';
+  const buildDraft = (): CustomOrderDraft => ({
+    ...form,
+    productKind: form.productKind as CustomOrderDraft['productKind'],
+  });
 
   const toggleChip = (field: 'sizeOption' | 'flavorProfile' | 'colorPalette', val: string) => {
     setForm((prev) => ({
@@ -60,8 +72,9 @@ export function HybridConstructor({ draft, onSaveDraft, onOpenCheckoutWithDraft 
         <div style={{ maxWidth: 740, marginBottom: 32 }}>
           <h2 className="display-h2">Гибридный конструктор индивидуального заказа</h2>
           <p style={{ margin: '12px 0 0', color: 'var(--text-secondary)', fontSize: '1.05rem' }}>
-            Отметьте подходящие параметры или опишите задумку своими словами — необязательные поля можно
-            пропустить. Кондитер уточнит детали и итоговую стоимость лично.
+            Готовые наборы из каталога выше можно заказать отдельно. Этот конструктор нужен только для
+            индивидуального заказа: отметьте подходящие параметры или опишите задумку своими словами —
+            необязательные поля можно пропустить. Кондитер уточнит детали и итоговую стоимость лично.
           </p>
         </div>
 
@@ -321,7 +334,7 @@ export function HybridConstructor({ draft, onSaveDraft, onOpenCheckoutWithDraft 
                   fontWeight: 700,
                 }}
               >
-                Ваш черновик заказа
+                Ваш черновик индивидуального заказа
               </h3>
             </div>
 
@@ -338,7 +351,7 @@ export function HybridConstructor({ draft, onSaveDraft, onOpenCheckoutWithDraft 
             >
               <li>
                 <strong>Основа:</strong>{' '}
-                {KIND_OPTIONS.find((k) => k.value === form.productKind)?.label}
+                {KIND_OPTIONS.find((k) => k.value === form.productKind)?.label || 'не выбрано'}
               </li>
               {form.sizeOption && (
                 <li>
@@ -383,19 +396,39 @@ export function HybridConstructor({ draft, onSaveDraft, onOpenCheckoutWithDraft 
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {!canSubmit && (
+                <div
+                  style={{
+                    padding: 12,
+                    borderRadius: 12,
+                    backgroundColor: 'var(--accent-soft)',
+                    fontSize: '0.85rem',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  Сначала выберите в шаге 1, что готовим (зефир, пряники или комбо), — тогда
+                  индивидуальный заказ можно будет добавить в корзину.
+                </div>
+              )}
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={() => onOpenCheckoutWithDraft(form)}
+                disabled={!canSubmit}
+                onClick={() => {
+                  if (canSubmit) onOpenCheckoutWithDraft(buildDraft());
+                }}
               >
-                Перейти к оформлению заявки
+                Оформить индивидуальный заказ
               </button>
               <button
                 type="button"
                 className="btn btn-secondary"
-                onClick={() => onSaveDraft(form)}
+                disabled={!canSubmit}
+                onClick={() => {
+                  if (canSubmit) onSaveDraft(buildDraft());
+                }}
               >
-                Добавить к выбранным наборам
+                Добавить индивидуальный заказ к корзине
               </button>
             </div>
           </motion.aside>

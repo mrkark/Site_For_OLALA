@@ -56,6 +56,14 @@ export function getOrderStatus(orderNumber: string, token: string) {
   );
 }
 
+export function trackOrders(phone: string) {
+  return requestJson<{ orders: OrderRecord[] }>('/api/orders/track', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone }),
+  });
+}
+
 export function adminLogin(login: string, password: string) {
   return requestJson<{ token: string; admin: { id: number; login: string; fullName: string } }>(
     '/api/admin/login',

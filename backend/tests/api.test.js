@@ -11,7 +11,7 @@ function futureDate(daysAhead) {
 }
 
 async function startTestServer() {
-  const { app, telegramService } = await createApp({ dbMode: 'demo' });
+  const { app, telegramService } = await createApp({ dbMode: 'demo', disableTelegram: true });
   const server = http.createServer(app);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address();

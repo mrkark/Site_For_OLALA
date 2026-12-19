@@ -1,13 +1,27 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion, useScroll, useTransform } from 'framer-motion';
-import { ShoppingBag, CalendarClock, MessageCircle, Menu, X } from 'lucide-react';
+import {
+  ShoppingBag,
+  CalendarClock,
+  MessageCircle,
+  Menu,
+  X,
+  Phone,
+  Instagram,
+  MapPin,
+  ExternalLink,
+  Search,
+  KeyRound,
+} from 'lucide-react';
 import type { CartItem, Category, CustomOrderDraft, Product } from '../types';
 import { getCatalog } from '../lib/api';
+import { CONTACTS } from '../lib/contacts';
 import { ProductCard } from '../components/catalog/ProductCard';
 import { HybridConstructor } from '../components/constructor/HybridConstructor';
 import { CartDrawer } from '../components/cart/CartDrawer';
 import { AdminPanel } from '../components/admin/AdminPanel';
 import { OrderTrackingPage } from './OrderTrackingPage';
+import { TrackOrderPage } from './TrackOrderPage';
 import { craftSpring } from '../motion/presets';
 
 const HERO_IMAGE_PATH = '/uploads/olala-hero-flowers.jpg';
@@ -69,6 +83,10 @@ export function App() {
     );
   }
 
+  if (cleanPath === '/track') {
+    return <TrackOrderPage onBack={() => navigate('/')} />;
+  }
+
   const orderMatch = /^\/order\/([^/?]+)$/.exec(cleanPath);
   if (orderMatch) {
     const query = new URLSearchParams(route.split('?')[1] || '');
@@ -77,6 +95,7 @@ export function App() {
         orderNumber={decodeURIComponent(orderMatch[1])}
         token={query.get('token') || ''}
         onBack={() => navigate('/')}
+        onOpenTrack={() => navigate('/track')}
       />
     );
   }
@@ -132,9 +151,43 @@ export function App() {
             <a href="#process" className="nav-link">
               Сроки и встреча
             </a>
+            <a
+              href="/track"
+              className="nav-link"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate('/track');
+              }}
+            >
+              Статус заказа
+            </a>
+            <a href="#contacts" className="nav-link">
+              Контакты
+            </a>
           </nav>
 
           <div className="nav-actions">
+            <div className="nav-contact-icons">
+              <a
+                href={CONTACTS.phoneHref}
+                className="nav-icon-link"
+                aria-label={`Позвонить: ${CONTACTS.phoneDisplay}`}
+                title={CONTACTS.phoneDisplay}
+              >
+                <Phone size={17} />
+              </a>
+              <a
+                href={CONTACTS.instagramUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="nav-icon-link"
+                aria-label={`Instagram ${CONTACTS.instagramHandle}`}
+                title={`Instagram ${CONTACTS.instagramHandle}`}
+              >
+                <Instagram size={17} />
+              </a>
+            </div>
+
             <button
               type="button"
               className="btn btn-dark nav-order-btn"
@@ -167,6 +220,33 @@ export function App() {
           <a href="#process" className="nav-link" onClick={() => setMobileMenuOpen(false)}>
             Сроки и встреча
           </a>
+          <a
+            href="/track"
+            className="nav-link"
+            onClick={(e) => {
+              e.preventDefault();
+              navigate('/track');
+            }}
+          >
+            Статус заказа
+          </a>
+          <a href="#contacts" className="nav-link" onClick={() => setMobileMenuOpen(false)}>
+            Контакты
+          </a>
+          <div className="nav-mobile-contacts">
+            <a href={CONTACTS.phoneHref} className="nav-link">
+              <Phone size={15} /> {CONTACTS.phoneDisplay}
+            </a>
+            <a
+              href={CONTACTS.instagramUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="nav-link"
+              onClick={() => setMobileMenuOpen(false)}
+            >
+              <Instagram size={15} /> {CONTACTS.instagramHandle}
+            </a>
+          </div>
         </div>
       </header>
 
@@ -199,6 +279,22 @@ export function App() {
               <a href="#constructor" className="btn btn-secondary">
                 Собрать свой заказ
               </a>
+            </div>
+            <div className="hero-contacts">
+              <a href={CONTACTS.phoneHref} className="hero-contact-link">
+                <Phone size={15} /> {CONTACTS.phoneDisplay}
+              </a>
+              <a
+                href={CONTACTS.instagramUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hero-contact-link"
+              >
+                <Instagram size={15} /> {CONTACTS.instagramHandle}
+              </a>
+              <span className="hero-contact-link">
+                <MapPin size={15} /> {CONTACTS.pickup}
+              </span>
             </div>
           </motion.div>
 
@@ -393,30 +489,182 @@ export function App() {
         </div>
       </section>
 
+      {/* Contacts */}
+      <section id="contacts" style={{ paddingBlock: 'clamp(40px, 5vw, 68px)' }}>
+        <div className="container">
+          <div style={{ maxWidth: 720, marginBottom: 28 }}>
+            <h2 className="display-h2">Связаться с кондитером</h2>
+            <p style={{ margin: '12px 0 0', color: 'var(--text-secondary)', fontSize: '1.05rem' }}>
+              Оформить заказ можно прямо на сайте, а если удобнее — позвонить, написать в Viber или
+              Instagram Direct. Кондитер Ольга подскажет по вкусам, срокам и самовывозу.
+            </p>
+          </div>
+
+          <div className="contacts-grid">
+            <article className="contact-card">
+              <div className="contact-card-icon">
+                <Phone size={22} />
+              </div>
+              <h3 style={{ margin: 0, fontSize: '1.2rem' }}>Телефон и Viber</h3>
+              <a href={CONTACTS.phoneHref} className="contact-big-link">
+                {CONTACTS.phoneDisplay}
+              </a>
+              <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.93rem' }}>
+                Позвоните или напишите в Viber — поможем выбрать зефирный букет или имбирные пряники
+                и согласуем дату.
+              </p>
+              <div className="contact-actions">
+                <a href={CONTACTS.phoneHref} className="btn btn-primary">
+                  <Phone size={16} /> Позвонить
+                </a>
+                <a href={CONTACTS.viberHref} className="btn btn-secondary">
+                  <MessageCircle size={16} /> Viber
+                </a>
+              </div>
+              <span className="contact-note">
+                <MapPin size={14} /> {CONTACTS.city} · самовывоз, оплата при встрече
+              </span>
+            </article>
+
+            <article className="contact-card">
+              <div className="contact-card-icon">
+                <Instagram size={22} />
+              </div>
+              <h3 style={{ margin: 0, fontSize: '1.2rem' }}>Instagram</h3>
+              <a
+                href={CONTACTS.instagramUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="contact-big-link"
+              >
+                {CONTACTS.instagramHandle}
+              </a>
+              <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.93rem' }}>
+                Новинки, фотографии работ и идеи для подарков. Заказать можно в Direct или прямо на
+                сайте.
+              </p>
+              <div className="contact-actions">
+                <a
+                  href={CONTACTS.instagramUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-primary"
+                >
+                  <Instagram size={16} /> Открыть Instagram
+                </a>
+                <a
+                  href={CONTACTS.instagramDirectUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-secondary"
+                >
+                  <ExternalLink size={16} /> Написать в Direct
+                </a>
+              </div>
+              <span className="contact-note">
+                <MapPin size={14} /> {CONTACTS.pickup} · заказы за 3–5 дней
+              </span>
+            </article>
+          </div>
+        </div>
+      </section>
+
       {/* Footer */}
-      <footer
-        style={{
-          backgroundColor: 'var(--bg-dark)',
-          color: 'var(--text-on-dark)',
-          paddingBlock: 32,
-        }}
-      >
-        <div
-          className="container"
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: 16,
-          }}
-        >
-          <span style={{ fontFamily: 'var(--font-display)', fontSize: '1.4rem', fontWeight: 600 }}>
-            OLALAВкусная страна · Зефирные букеты и имбирные пряники
-          </span>
-          <span style={{ fontSize: '0.875rem', color: 'var(--text-muted-dark)' }}>
-            Заказы принимаются за 3–5 дней · Личная встреча и оплата по договорённости
-          </span>
+      <footer className="site-footer">
+        <div className="container">
+          <div className="footer-main">
+            <div className="footer-brand-block">
+              <a
+                href="/"
+                className="footer-brand"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigate('/');
+                }}
+              >
+                OLALAВкусная страна
+              </a>
+              <p className="footer-tagline">
+                Зефирные букеты и имбирные пряники ручной работы. Минск, самовывоз · оплата при
+                встрече с кондитером.
+              </p>
+              <div className="footer-socials">
+                <a href={CONTACTS.phoneHref} className="footer-contact-link">
+                  <Phone size={15} /> {CONTACTS.phoneDisplay}
+                </a>
+                <a
+                  href={CONTACTS.instagramUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="footer-contact-link"
+                >
+                  <Instagram size={15} /> {CONTACTS.instagramHandle}
+                </a>
+              </div>
+            </div>
+
+            <div className="footer-col">
+              <span className="footer-heading">Навигация</span>
+              <nav className="footer-nav" aria-label="Навигация в подвале">
+                <a href="#catalog" className="footer-nav-link">
+                  Готовые наборы
+                </a>
+                <a href="#constructor" className="footer-nav-link">
+                  Собрать свой заказ
+                </a>
+                <a href="#process" className="footer-nav-link">
+                  Сроки и встреча
+                </a>
+                <a
+                  href="/track"
+                  className="footer-nav-link"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigate('/track');
+                  }}
+                >
+                  Статус заказа
+                </a>
+                <a href="#contacts" className="footer-nav-link">
+                  Контакты
+                </a>
+              </nav>
+            </div>
+
+            <div className="footer-col">
+              <span className="footer-heading">Как заказать</span>
+              <p className="footer-info-text">
+                Выберите готовый набор или соберите индивидуальный заказ. Изготовление — 3–5 дней,
+                оплата и встреча — лично с кондитером.
+              </p>
+              <a
+                href="/track"
+                className="footer-track-link"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigate('/track');
+                }}
+              >
+                <Search size={15} /> Проверить статус
+              </a>
+            </div>
+          </div>
+
+          <div className="footer-bottom">
+            <span>
+              © 2026 OLALAВкусная страна · Заказы за 3–5 дней · Личная встреча и оплата по
+              договорённости
+            </span>
+            {/* Невидимая кнопка входа в админ-панель для кондитера: правый нижний угол подвала */}
+            <button
+              type="button"
+              className="admin-secret-button"
+              onClick={() => navigate('/admin')}
+              aria-label="Вход для кондитера"
+            >
+              <KeyRound size={15} />
+            </button>
+          </div>
         </div>
       </footer>
 

@@ -14,6 +14,7 @@ services:
       - olala_mysql_data:/var/lib/mysql
       - ./database/migrations/001_init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
       - ./database/seeds/001_seed.sql:/docker-entrypoint-initdb.d/02_seed.sql:ro
+      - ./database/seeds/002_catalog_expansion.sql:/docker-entrypoint-initdb.d/03_catalog_expansion.sql:ro
     command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
 
 volumes:

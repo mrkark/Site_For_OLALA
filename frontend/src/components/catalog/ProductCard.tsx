@@ -42,7 +42,7 @@ export function ProductCard({ product, inCartQty, onAdd }: Props) {
           }}
         >
           <span>{product.categoryName || 'Авторский набор'}</span>
-          <span style={{ color: 'var(--text-secondary)' }}>Срок {product.leadDays}–5 дн.</span>
+          <span style={{ color: 'var(--text-secondary)' }}>Срок от {product.leadDays} дн.</span>
         </div>
 
         <h3

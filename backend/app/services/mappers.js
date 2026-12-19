@@ -53,13 +53,32 @@ export function generateOrderIdentifiers() {
   };
 }
 
+export function formatLocalDate(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function phonesMatch(storedPhone, inputPhone) {
+  const stored = String(storedPhone || '').replace(/\D/g, '');
+  const input = String(inputPhone || '').replace(/\D/g, '');
+  if (!stored || !input) return false;
+  if (stored === input) return true;
+  // Allow local format without country code (e.g. 29 639-97-89 vs +375 29 639-97-89)
+  return stored.length >= 9 && input.length >= 9 && stored.slice(-9) === input.slice(-9);
+}
+
 export function validateLeadDate(desiredDateStr, minDays = 3) {
   if (!desiredDateStr) {
     return { valid: false, message: 'Укажите желаемую дату готовности заказа' };
   }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(desiredDateStr)) {
+    return { valid: false, message: 'Некорректный формат даты готовности (ожидается ГГГГ-ММ-ДД)' };
+  }
   const parsed = new Date(`${desiredDateStr}T00:00:00`);
-  if (Number.isNaN(parsed.getTime())) {
-    return { valid: false, message: 'Некорректный формат даты готовности' };
+  if (Number.isNaN(parsed.getTime()) || formatLocalDate(parsed) !== desiredDateStr) {
+    return { valid: false, message: 'Некорректная дата готовности' };
   }
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -67,10 +86,10 @@ export function validateLeadDate(desiredDateStr, minDays = 3) {
   minDate.setDate(minDate.getDate() + minDays);
 
   if (parsed < minDate) {
-    const isoMin = minDate.toISOString().slice(0, 10);
+    const isoMin = formatLocalDate(minDate);
     return {
       valid: false,
-      message: `Минимальный срок изготовления — ${minDays} дня(ей). Ближайшая доступная дата: ${isoMin}`,
+      message: `Минимальный срок изготовления — ${minDays} дн. Ближайшая доступная дата: ${isoMin}`,
     };
   }
   return { valid: true, date: desiredDateStr };

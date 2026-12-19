@@ -26,6 +26,7 @@ export const config = {
   telegram: {
     botToken: process.env.TELEGRAM_BOT_TOKEN || '',
     adminChatId: process.env.TELEGRAM_ADMIN_CHAT_ID || '',
+    botUsername: process.env.TELEGRAM_BOT_USERNAME || '',
   },
   appBaseUrl: process.env.APP_BASE_URL || 'http://localhost:5173',
   paths: {

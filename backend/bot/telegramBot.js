@@ -3,13 +3,13 @@ import path from 'node:path';
 import { Bot, InlineKeyboard, InputFile } from 'grammy';
 import { config } from '../app/core/config.js';
 
-const KIND_LABELS = {
+export const KIND_LABELS = {
   zephyr: 'Зефирный букет',
   gingerbread: 'Имбирные пряники',
   combo: 'Комбо-набор',
 };
 
-const STATUS_LABELS = {
+export const STATUS_LABELS = {
   new: 'Новый',
   confirmed: 'Подтверждён кондитером',
   in_work: 'В работе',
@@ -18,10 +18,42 @@ const STATUS_LABELS = {
   cancelled: 'Отменён',
 };
 
-export function formatTelegramOrderMessage(order) {
+const ORDER_TYPE_LABELS = {
+  ready: 'Готовые позиции',
+  custom: 'Индивидуальный',
+  mixed: 'Готовые + Индивидуальный',
+};
+
+const CONTACTS = {
+  phoneDisplay: '+375 (29) 639-97-89',
+  instagramHandle: '@olala_vkusnaya_strana',
+  instagramUrl: 'https://www.instagram.com/olala_vkusnaya_strana/',
+};
+
+const ADMIN_CALLBACK_PATTERN = /^(adm_orders|ord_view:\d+|ord_status:\d+:(confirmed|in_work|ready|completed|cancelled))$/;
+
+export function parseAdminChatIds(raw) {
+  return String(raw || '')
+    .split(/[,\s;]+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
+function formatPrice(value) {
+  return `${Number(value || 0).toLocaleString('ru-RU')} BYN`;
+}
+
+function formatDateRu(iso) {
+  if (!iso) return '';
+  const [y, m, d] = String(iso).slice(0, 10).split('-');
+  if (!y || !m || !d) return iso;
+  return `${d}.${m}.${y}`;
+}
+
+export function formatTelegramOrderMessage(order, appBaseUrl = config.appBaseUrl) {
   const lines = [
-    `🍯 Новый заказ #${order.orderNumber}`,
-    `Тип: ${order.orderType === 'custom' ? 'Индивидуальный' : order.orderType === 'mixed' ? 'Готовые + Индивидуальный' : 'Готовые позиции'}`,
+    order.status === 'new' ? `🍯 Новый заказ #${order.orderNumber}` : `🍯 Заказ #${order.orderNumber}`,
+    `Тип: ${ORDER_TYPE_LABELS[order.orderType] || order.orderType}`,
     `Статус: ${STATUS_LABELS[order.status] || order.status}`,
     '',
     `👤 Клиент: ${order.customer.fullName}`,
@@ -33,25 +65,25 @@ export function formatTelegramOrderMessage(order) {
       : `@${order.customer.telegramUsername}`;
     lines.push(`✈️ Telegram: ${uname}`);
   }
-  lines.push(`📅 Желаемая дата готовности: ${order.desiredDate}`);
+  lines.push(`📅 Желаемая дата готовности: ${formatDateRu(order.desiredDate)}`);
   if (order.meetingNote) {
     lines.push(`🤝 Встреча / комментарий: ${order.meetingNote}`);
   }
   if (order.items?.length) {
     lines.push('', '🛍 Готовые позиции:');
     for (const item of order.items) {
-      lines.push(`• ${item.title} × ${item.quantity} — ${item.unitPrice * item.quantity} BYN`);
+      lines.push(`• ${item.title} × ${item.quantity} — ${formatPrice(item.unitPrice * item.quantity)}`);
     }
   }
   if (order.estimatedPrice) {
-    lines.push(`💰 Предварительная сумма (оплата лично): ${order.estimatedPrice} BYN`);
+    lines.push(`💰 Предварительная сумма (оплата лично): ${formatPrice(order.estimatedPrice)}`);
   } else {
     lines.push('💰 Стоимость: рассчитывается индивидуально (оплата лично)');
   }
 
   if (order.customSpec) {
     const cs = order.customSpec;
-    lines.push('', `🎨 Индивидуальный запрос (${KIND_LABELS[cs.productKind] || cs.productKind}):`);
+    lines.push('', `🎨 Индивидуальный заказ (${KIND_LABELS[cs.productKind] || cs.productKind}):`);
     if (cs.sizeOption) lines.push(`• Размер: ${cs.sizeOption}`);
     if (cs.flavorProfile) lines.push(`• Вкус: ${cs.flavorProfile}`);
     if (cs.colorPalette) lines.push(`• Палитра: ${cs.colorPalette}`);
@@ -61,46 +93,282 @@ export function formatTelegramOrderMessage(order) {
     if (cs.wishes) lines.push(`• Пожелания: ${cs.wishes}`);
   }
 
-  lines.push('', `🔗 Страница статуса: ${config.appBaseUrl}/order/${order.orderNumber}?token=${order.accessToken}`);
+  lines.push(
+    '',
+    `🔗 Страница статуса: ${appBaseUrl}/order/${order.orderNumber}?token=${order.accessToken}`,
+  );
   return lines.join('\n');
 }
 
-export function createTelegramService(repo) {
-  const token = config.telegram.botToken;
-  const adminChatId = config.telegram.adminChatId;
-  let bot = null;
+export function buildAdminStatusKeyboard(orderId) {
+  return new InlineKeyboard()
+    .text('✅ Подтвердить', `ord_status:${orderId}:confirmed`)
+    .text('👩‍🍳 В работу', `ord_status:${orderId}:in_work`)
+    .row()
+    .text('🎁 Готов к выдаче', `ord_status:${orderId}:ready`)
+    .text('🏁 Завершён', `ord_status:${orderId}:completed`)
+    .row()
+    .text('❌ Отменить заказ', `ord_status:${orderId}:cancelled`);
+}
 
-  if (token) {
-    bot = new Bot(token);
+function buildAdminMenuKeyboard() {
+  return new InlineKeyboard().text('📋 Последние заказы', 'adm_orders');
+}
 
-    bot.command('start', async (ctx) => {
-      await ctx.reply(
-        `Здравствуйте! Это бот кондитерской OLALAВкусная страна.\nВаш Chat ID: ${ctx.chat.id}\nДобавьте его в TELEGRAM_ADMIN_CHAT_ID, чтобы получать заказы с сайта.`,
-      );
+function buildAccessDeniedText() {
+  return [
+    'Это служебный бот кондитерской OLALAВкусная страна.',
+    'Доступ к нему есть только у кондитера.',
+    '',
+    'Чтобы оформить заказ, воспользуйтесь сайтом или свяжитесь с нами:',
+    `📞 ${CONTACTS.phoneDisplay}`,
+    `📸 Instagram: ${CONTACTS.instagramHandle}`,
+  ].join('\n');
+}
+
+function buildAdminStartText(chatId) {
+  return [
+    '👩‍🍳 Панель кондитера OLALAВкусная страна',
+    '',
+    `Ваш Chat ID: ${chatId}`,
+    'Новые заказы с сайта приходят сюда автоматически. Кнопки под заказом меняют статус.',
+    '',
+    'Команды: /orders — последние заказы.',
+  ].join('\n');
+}
+
+function shortOrderLine(order) {
+  const sum = order.estimatedPrice ? ` · ${formatPrice(order.estimatedPrice)}` : '';
+  return `#${order.orderNumber} · ${STATUS_LABELS[order.status] || order.status} · ${order.customer.fullName} · ${formatDateRu(order.desiredDate)}${sum}`;
+}
+
+async function editOrSend(ctx, text, keyboard) {
+  try {
+    if (ctx.callbackQuery) {
+      await ctx.editMessageText(text, { reply_markup: keyboard });
+      return;
+    }
+  } catch (err) {
+    const message = String(err?.message || '');
+    if (message.includes('message is not modified')) return;
+  }
+  try {
+    await ctx.reply(text, { reply_markup: keyboard });
+  } catch (err) {
+    console.error('[Telegram Bot] Не удалось отредактировать/отправить сообщение:', err.message);
+  }
+}
+
+/**
+ * Admin-only Telegram bot for the confectioner:
+ *  - sends every new website order to the confectioner's admin chat(s);
+ *  - shows recent orders and lets the admin move them through statuses.
+ * Regular Telegram users have no access to order data or actions.
+ */
+export function createOrderBot({
+  repo,
+  token,
+  adminChatIds = [],
+  appBaseUrl = config.appBaseUrl,
+  uploadsDir = config.paths.uploadsDir,
+}) {
+  const bot = new Bot(token);
+  const adminSet = new Set(adminChatIds.map(String));
+  const isAdmin = (chatId) => adminSet.has(String(chatId));
+
+  bot.catch((err) => {
+    console.error('[Telegram Bot] Ошибка обработчика:', err?.message || err);
+  });
+
+  async function notifyNewOrder(order) {
+    const messageText = formatTelegramOrderMessage(order, appBaseUrl);
+    if (!adminChatIds.length) {
+      return { sent: false, reason: 'telegram_not_configured', preview: messageText };
+    }
+    const keyboard = buildAdminStatusKeyboard(order.id);
+    let sentAny = false;
+    let firstMessageId = null;
+    const errors = [];
+
+    for (const chatId of adminChatIds) {
+      try {
+        let sentMsg = null;
+        const refPath = order.customSpec?.referenceImagePath;
+        if (refPath) {
+          const absFile = path.join(uploadsDir, path.basename(refPath));
+          if (fs.existsSync(absFile)) {
+            if (messageText.length <= 1024) {
+              sentMsg = await bot.api.sendPhoto(chatId, new InputFile(absFile), {
+                caption: messageText,
+                reply_markup: keyboard,
+              });
+            } else {
+              await bot.api.sendPhoto(chatId, new InputFile(absFile), {
+                caption: `🖼 Референс к заказу #${order.orderNumber}`,
+              });
+            }
+          }
+        }
+        if (!sentMsg) {
+          sentMsg = await bot.api.sendMessage(chatId, messageText, { reply_markup: keyboard });
+        }
+        sentAny = true;
+        if (!firstMessageId) firstMessageId = sentMsg.message_id;
+      } catch (err) {
+        errors.push(err.message);
+        console.error(`[Telegram Bot] Ошибка отправки заказа в чат ${chatId}:`, err.message);
+      }
+    }
+
+    if (!sentAny) {
+      return { sent: false, reason: errors.join('; ') || 'send_failed' };
+    }
+    if (firstMessageId) {
+      try {
+        await repo.attachTelegramMessageId(order.id, firstMessageId);
+      } catch (err) {
+        console.warn('[Telegram Bot] Не удалось сохранить tg_message_id:', err.message);
+      }
+    }
+    return { sent: true, messageId: firstMessageId };
+  }
+
+  async function buildOrdersListView() {
+    const orders = await repo.listOrders();
+    if (!orders.length) {
+      return { text: '📋 Заказов пока нет.', keyboard: buildAdminMenuKeyboard() };
+    }
+    const recent = orders.slice(0, 10);
+    const text = ['📋 Последние заказы:', '', ...recent.map(shortOrderLine)].join('\n');
+    const keyboard = new InlineKeyboard();
+    recent.forEach((order) => {
+      keyboard
+        .text(`#${order.orderNumber} · ${STATUS_LABELS[order.status] || order.status}`, `ord_view:${order.id}`)
+        .row();
     });
+    keyboard.text('🔄 Обновить', 'adm_orders');
+    return { text, keyboard };
+  }
 
-    bot.on('callback_query:data', async (ctx) => {
-      const data = ctx.callbackQuery.data || '';
-      const match = /^ord_status:(\d+):(confirmed|in_work|ready|completed|cancelled)$/.exec(data);
-      if (!match) return ctx.answerCallbackQuery();
+  bot.command('start', async (ctx) => {
+    const chatId = ctx.chat.id;
+    if (!adminChatIds.length) {
+      await ctx.reply(
+        `Бот кондитерской OLALAВкусная страна ещё не настроен.\nВаш Chat ID: ${chatId}\nДобавьте его в TELEGRAM_ADMIN_CHAT_ID в backend/.env и перезапустите сервер.`,
+      );
+      return;
+    }
+    if (!isAdmin(chatId)) {
+      await ctx.reply(buildAccessDeniedText());
+      return;
+    }
+    await ctx.reply(buildAdminStartText(chatId), { reply_markup: buildAdminMenuKeyboard() });
+  });
 
-      const [, orderId, nextStatus] = match;
+  bot.command('orders', async (ctx) => {
+    if (!isAdmin(ctx.chat.id)) {
+      await ctx.reply(buildAccessDeniedText());
+      return;
+    }
+    const view = await buildOrdersListView();
+    await ctx.reply(view.text, { reply_markup: view.keyboard });
+  });
+
+  bot.on('callback_query:data', async (ctx) => {
+    const data = ctx.callbackQuery.data || '';
+    const chatId = ctx.chat?.id ?? ctx.from?.id;
+
+    if (!isAdmin(chatId)) {
+      await ctx.answerCallbackQuery({ text: 'Доступ только для кондитера', show_alert: true });
+      return;
+    }
+
+    if (!ADMIN_CALLBACK_PATTERN.test(data)) {
+      await ctx.answerCallbackQuery();
+      return;
+    }
+
+    try {
+      if (data === 'adm_orders') {
+        await ctx.answerCallbackQuery();
+        const view = await buildOrdersListView();
+        await editOrSend(ctx, view.text, view.keyboard);
+        return;
+      }
+
+      const viewMatch = /^ord_view:(\d+)$/.exec(data);
+      if (viewMatch) {
+        await ctx.answerCallbackQuery();
+        const order = await repo.getOrderById(Number(viewMatch[1]));
+        if (!order) {
+          await ctx.reply('Заказ не найден.');
+          return;
+        }
+        await ctx.reply(formatTelegramOrderMessage(order, appBaseUrl), {
+          reply_markup: buildAdminStatusKeyboard(order.id),
+        });
+        return;
+      }
+
+      const statusMatch = /^ord_status:(\d+):(confirmed|in_work|ready|completed|cancelled)$/.exec(data);
+      if (!statusMatch) {
+        await ctx.answerCallbackQuery();
+        return;
+      }
+      const [, orderId, nextStatus] = statusMatch;
       const updated = await repo.updateOrderStatus(Number(orderId), nextStatus);
       if (!updated) {
-        return ctx.answerCallbackQuery({ text: 'Заказ не найден' });
+        await ctx.answerCallbackQuery({ text: 'Заказ не найден', show_alert: true });
+        return;
       }
       await ctx.answerCallbackQuery({ text: `Статус обновлён: ${STATUS_LABELS[nextStatus]}` });
-      const text = formatTelegramOrderMessage(updated);
+      const text = formatTelegramOrderMessage(updated, appBaseUrl);
       try {
         if (ctx.callbackQuery.message?.caption !== undefined) {
-          await ctx.editMessageCaption({ caption: text });
+          await ctx.editMessageCaption({ caption: text, reply_markup: buildAdminStatusKeyboard(updated.id) });
         } else {
-          await ctx.editMessageText(text);
+          await ctx.editMessageText(text, { reply_markup: buildAdminStatusKeyboard(updated.id) });
         }
       } catch {
-        // Ignore if message text unchanged
+        // Ignore "message is not modified" and similar Telegram errors
       }
+    } catch (err) {
+      console.error('[Telegram Bot] Ошибка callback:', err?.message || err);
+      try {
+        await ctx.answerCallbackQuery({ text: 'Произошла ошибка, попробуйте ещё раз', show_alert: true });
+      } catch {
+        // ignore
+      }
+    }
+  });
+
+  bot.on('message:text', async (ctx) => {
+    if (!isAdmin(ctx.chat.id)) {
+      await ctx.reply(buildAccessDeniedText());
+      return;
+    }
+    await ctx.reply('Используйте /orders, чтобы посмотреть последние заказы, или /start — для панели кондитера.');
+  });
+
+  return { bot, notifyNewOrder, adminChatIds };
+}
+
+export function createTelegramService(repo, { disabled = false } = {}) {
+  const token = config.telegram.botToken;
+  const adminChatIds = parseAdminChatIds(config.telegram.adminChatId);
+  let bot = null;
+  let notifyImpl = null;
+
+  if (token && !disabled) {
+    const built = createOrderBot({
+      repo,
+      token,
+      adminChatIds,
+      appBaseUrl: config.appBaseUrl,
+      uploadsDir: config.paths.uploadsDir,
     });
+    bot = built.bot;
+    notifyImpl = built.notifyNewOrder;
 
     bot.start().catch((err) => {
       console.warn('[Telegram Bot] Не удалось запустить long polling:', err.message);
@@ -108,45 +376,28 @@ export function createTelegramService(repo) {
   }
 
   return {
-    isConfigured: Boolean(token && adminChatId),
+    isConfigured: Boolean(!disabled && token && adminChatIds.length),
+    get bot() {
+      return bot;
+    },
     async notifyNewOrder(order) {
-      const messageText = formatTelegramOrderMessage(order);
-      if (!bot || !adminChatId) {
-        return { sent: false, reason: 'telegram_not_configured', preview: messageText };
+      if (!bot) {
+        return {
+          sent: false,
+          reason: disabled ? 'telegram_disabled' : 'telegram_not_configured',
+          preview: formatTelegramOrderMessage(order, config.appBaseUrl),
+        };
       }
-
-      const keyboard = new InlineKeyboard()
-        .text('Принять в работу', `ord_status:${order.id}:in_work`)
-        .text('Готов к встрече', `ord_status:${order.id}:ready`)
-        .row()
-        .text('Завершён', `ord_status:${order.id}:completed`);
-
-      try {
-        let sentMsg;
-        const refPath = order.customSpec?.referenceImagePath;
-        if (refPath) {
-          const absFile = path.join(config.paths.uploadsDir, path.basename(refPath));
-          if (fs.existsSync(absFile)) {
-            sentMsg = await bot.api.sendPhoto(adminChatId, new InputFile(absFile), {
-              caption: messageText.slice(0, 1020),
-              reply_markup: keyboard,
-            });
-          }
-        }
-        if (!sentMsg) {
-          sentMsg = await bot.api.sendMessage(adminChatId, messageText, {
-            reply_markup: keyboard,
-          });
-        }
-        await repo.attachTelegramMessageId(order.id, sentMsg.message_id);
-        return { sent: true, messageId: sentMsg.message_id };
-      } catch (err) {
-        console.error('[Telegram Bot] Ошибка отправки заказа:', err.message);
-        return { sent: false, reason: err.message };
-      }
+      return notifyImpl(order);
     },
     async stop() {
-      if (bot) await bot.stop();
+      if (bot) {
+        try {
+          await bot.stop();
+        } catch {
+          // bot might not be running (e.g. failed to start)
+        }
+      }
     },
   };
 }

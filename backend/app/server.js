@@ -8,9 +8,9 @@ import { createTelegramService } from '../bot/telegramBot.js';
 import { createPublicRouter } from './api/publicRoutes.js';
 import { createAdminRouter } from './api/adminRoutes.js';
 
-export async function createApp({ dbMode = null } = {}) {
+export async function createApp({ dbMode = null, disableTelegram = false } = {}) {
   const { repo, mode } = await createRepository(dbMode);
-  const telegramService = createTelegramService(repo);
+  const telegramService = createTelegramService(repo, { disabled: disableTelegram });
 
   const app = express();
   app.use(cors());

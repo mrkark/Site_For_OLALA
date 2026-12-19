@@ -1,6 +1,6 @@
 import { config } from '../core/config.js';
 import { hashPassword } from '../core/auth.js';
-import { formatProductRow, generateOrderIdentifiers, slugify } from './mappers.js';
+import { formatProductRow, generateOrderIdentifiers, slugify, validateLeadDate, phonesMatch } from './mappers.js';
 
 export class DemoRepository {
   constructor() {
@@ -59,6 +59,162 @@ export class DemoRepository {
         isActive: true,
         sortOrder: 4,
       },
+      {
+        id: 5,
+        categoryId: 1,
+        title: 'Зефирный букет в крафтовой бумаге',
+        slug: 'zephyr-craft-bouquet',
+        description: 'Нежные зефирные розы и бутоны в фактурной крафтовой бумаге, перевязанные льняной лентой.',
+        ingredients: 'Яблочное пюре, сахар, агар-агар, яичный белок, натуральные красители',
+        price: 70,
+        leadDays: 3,
+        isActive: true,
+        sortOrder: 5,
+      },
+      {
+        id: 6,
+        categoryId: 1,
+        title: 'Зефирный букет «Тюльпаны в вазе»',
+        slug: 'zephyr-tulips-vase',
+        description: 'Объёмный букет зефирных тюльпанов, роз и ягод в керамической вазе — самостоятельный подарок или украшение стола.',
+        ingredients: 'Яблочное пюре, сахар, агар-агар, яичный белок, натуральные красители',
+        price: 85,
+        leadDays: 4,
+        isActive: true,
+        sortOrder: 6,
+      },
+      {
+        id: 7,
+        categoryId: 1,
+        title: 'Зефирная коробка «Нежный микс»',
+        slug: 'zephyr-nezhny-miks',
+        description: 'Воздушный зефир двух нежных оттенков в белой круглой коробке: классические зефирки и розы ручной отсадки.',
+        ingredients: 'Яблочное пюре, сахар, агар-агар, яичный белок, натуральные красители',
+        price: 55,
+        leadDays: 3,
+        isActive: true,
+        sortOrder: 7,
+      },
+      {
+        id: 8,
+        categoryId: 1,
+        title: 'Зефирная коробка «Сирень»',
+        slug: 'zephyr-siren',
+        description: 'Голубая круглая коробка с зефирными цветами в сиренево-пудровой гамме — нежный весенний подарок.',
+        ingredients: 'Яблочное пюре, агар-агар, сахар, яичный белок, натуральные красители',
+        price: 55,
+        leadDays: 3,
+        isActive: true,
+        sortOrder: 8,
+      },
+      {
+        id: 9,
+        categoryId: 1,
+        title: 'Зефирная коробка «Клубника»',
+        slug: 'zephyr-klubnika',
+        description: 'Воздушный ароматный клубничный зефир, зефирная малина и нежные розы в светлой круглой коробке.',
+        ingredients: 'Клубничное и яблочное пюре, сахар, агар-агар, яичный белок, натуральные красители',
+        price: 55,
+        leadDays: 3,
+        isActive: true,
+        sortOrder: 9,
+      },
+      {
+        id: 10,
+        categoryId: 1,
+        title: 'Зефирная коробка «Мандариновое настроение»',
+        slug: 'zephyr-mandarin',
+        description: 'Праздничная красная коробка с зефирными розами, мандаринами и яблоками — зимний сладкий подарок.',
+        ingredients: 'Яблочное пюре, сахар, агар-агар, яичный белок, натуральные красители',
+        price: 60,
+        leadDays: 3,
+        isActive: true,
+        sortOrder: 10,
+      },
+      {
+        id: 11,
+        categoryId: 1,
+        title: 'Зефирный букет «Красные цветы» с открыткой',
+        slug: 'zephyr-red-bouquet',
+        description: 'Яркий зефирный букет в белой коробке с открыткой «Горячих эмоций!».',
+        ingredients: 'Яблочное пюре, сахар, агар-агар, яичный белок, натуральные красители',
+        price: 65,
+        leadDays: 3,
+        isActive: true,
+        sortOrder: 11,
+      },
+      {
+        id: 12,
+        categoryId: 2,
+        title: 'Пряничная ёлочка ручной работы',
+        slug: 'gingerbread-tree',
+        description: 'Объёмная пряничная ёлочка в прозрачном подарочном боксе с лентой. Высота около 17 см, диаметр основания 15 см. Белая и зелёная глазурь.',
+        ingredients: 'Мука пшеничная, натуральный мёд, сливочное масло, имбирь, корица, мускатный орех, гвоздика, сахарная глазурь',
+        price: 50,
+        leadDays: 4,
+        isActive: true,
+        sortOrder: 12,
+      },
+      {
+        id: 13,
+        categoryId: 2,
+        title: 'Ассорти мини-пряников, 20 шт.',
+        slug: 'gingerbread-mini-assorti',
+        description: 'Набор из 20 мини-пряников размером 3–7 см в подарочной упаковке. Цветовая гамма и наполнение могут отличаться от фото.',
+        ingredients: 'Мука пшеничная, натуральный мёд, сливочное масло, имбирь, корица, мускатный орех, сахарная глазурь',
+        price: 25,
+        leadDays: 3,
+        isActive: true,
+        sortOrder: 13,
+      },
+      {
+        id: 14,
+        categoryId: 2,
+        title: 'Пряники-смайлики',
+        slug: 'gingerbread-smileys',
+        description: 'Весёлые медово-имбирные пряники с яркой глазурью-смайликом. Порадуют в любое время года.',
+        ingredients: 'Мука пшеничная, натуральный мёд, сливочное масло, имбирь, корица, сахарная глазурь',
+        price: 30,
+        leadDays: 3,
+        isActive: true,
+        sortOrder: 14,
+      },
+      {
+        id: 15,
+        categoryId: 2,
+        title: 'Пряничный домик в подарочной упаковке',
+        slug: 'gingerbread-house',
+        description: 'Ароматный пряничный домик с ручной росписью в праздничной упаковке — уютный подарок и украшение стола.',
+        ingredients: 'Мука пшеничная, натуральный мёд, сливочное масло, имбирь, корица, мускатный орех, сахарная глазурь',
+        price: 45,
+        leadDays: 4,
+        isActive: true,
+        sortOrder: 15,
+      },
+      {
+        id: 16,
+        categoryId: 2,
+        title: 'Пряники в индивидуальной упаковке',
+        slug: 'gingerbread-bags',
+        description: 'Пряники ручной работы (мишка, снеговик, варежка, снежинка и другие фигурки) в прозрачных пакетиках с лентой.',
+        ingredients: 'Мука пшеничная, натуральный мёд, сливочное масло, имбирь, корица, сахарная глазурь',
+        price: 35,
+        leadDays: 3,
+        isActive: true,
+        sortOrder: 16,
+      },
+      {
+        id: 17,
+        categoryId: 3,
+        title: 'Набор к чаю «Ты просто крут»',
+        slug: 'tea-set-cool',
+        description: 'Набор сладостей к чаю: зефир, шоколадные конфеты, маршмеллоу и пряники в полосатой подарочной коробке с карточкой «Ты просто крут».',
+        ingredients: 'Яблочное пюре, сахар, агар-агар, яичный белок, шоколад, мука пшеничная, мёд, сливочное масло, имбирь, корица',
+        price: 65,
+        leadDays: 3,
+        isActive: true,
+        sortOrder: 17,
+      },
     ];
     this.productImages = [
       { id: 1, productId: 1, filePath: '/uploads/olala-pink-peony-box.jpg', altText: 'Зефирные розы и гортензии в розовой коробке', sortOrder: 0, isPrimary: true },
@@ -69,10 +225,24 @@ export class DemoRepository {
       { id: 6, productId: 3, filePath: '/uploads/olala-blue-berry-box.jpg', altText: 'Голубая коробка с зефирными розами', sortOrder: 1, isPrimary: false },
       { id: 7, productId: 4, filePath: '/uploads/olala-assorted-box.jpg', altText: 'Подарочный бокс-ассорти', sortOrder: 0, isPrimary: true },
       { id: 8, productId: 4, filePath: '/uploads/olala-zephyr-heart.jpg', altText: 'Зефирное сердце на шпажке', sortOrder: 1, isPrimary: false },
+      { id: 9, productId: 5, filePath: '/uploads/zephyr-craft-bouquet.jpg', altText: 'Зефирный букет в крафтовой бумаге', sortOrder: 0, isPrimary: true },
+      { id: 10, productId: 6, filePath: '/uploads/zephyr-tulips-vase.jpg', altText: 'Зефирный букет Тюльпаны в вазе', sortOrder: 0, isPrimary: true },
+      { id: 11, productId: 7, filePath: '/uploads/olala-zephyr-nezhny-miks.jpg', altText: 'Зефирная коробка Нежный микс', sortOrder: 0, isPrimary: true },
+      { id: 12, productId: 8, filePath: '/uploads/olala-zephyr-siren.jpg', altText: 'Зефирная коробка Сирень', sortOrder: 0, isPrimary: true },
+      { id: 13, productId: 9, filePath: '/uploads/olala-zephyr-klubnika.jpg', altText: 'Зефирная коробка Клубника', sortOrder: 0, isPrimary: true },
+      { id: 14, productId: 10, filePath: '/uploads/olala-zephyr-mandarin.jpg', altText: 'Зефирная коробка Мандариновое настроение', sortOrder: 0, isPrimary: true },
+      { id: 15, productId: 11, filePath: '/uploads/olala-zephyr-red-bouquet.jpg', altText: 'Зефирный букет Красные цветы с открыткой', sortOrder: 0, isPrimary: true },
+      { id: 16, productId: 12, filePath: '/uploads/olala-gingerbread-tree-white.jpg', altText: 'Пряничная ёлочка с белой глазурью', sortOrder: 0, isPrimary: true },
+      { id: 17, productId: 12, filePath: '/uploads/olala-gingerbread-tree-green.jpg', altText: 'Пряничная ёлочка с зелёной глазурью', sortOrder: 1, isPrimary: false },
+      { id: 18, productId: 13, filePath: '/uploads/olala-gingerbread-mini-assorti.jpg', altText: 'Ассорти мини-пряников 20 штук', sortOrder: 0, isPrimary: true },
+      { id: 19, productId: 14, filePath: '/uploads/olala-gingerbread-smileys.jpg', altText: 'Пряники-смайлики', sortOrder: 0, isPrimary: true },
+      { id: 20, productId: 15, filePath: '/uploads/olala-gingerbread-house.jpg', altText: 'Пряничный домик в подарочной упаковке', sortOrder: 0, isPrimary: true },
+      { id: 21, productId: 16, filePath: '/uploads/olala-gingerbread-bags.jpg', altText: 'Пряники в индивидуальной упаковке', sortOrder: 0, isPrimary: true },
+      { id: 22, productId: 17, filePath: '/uploads/olala-tea-set-cool.jpg', altText: 'Набор к чаю Ты просто крут', sortOrder: 0, isPrimary: true },
     ];
     this.customers = [];
     this.orders = [];
-    this.nextIds = { product: 5, image: 9, customer: 1, order: 1 };
+    this.nextIds = { product: 18, image: 23, customer: 1, order: 1 };
   }
 
   async init() {
@@ -213,21 +383,32 @@ export class DemoRepository {
         fullName: customer.fullName,
         phone: customer.phone,
         telegramUsername: customer.telegramUsername || '',
+        telegramChatId: customer.telegramChatId ? String(customer.telegramChatId) : null,
       };
       this.customers.push(cust);
     } else {
       cust.fullName = customer.fullName;
       if (customer.telegramUsername) cust.telegramUsername = customer.telegramUsername;
+      if (customer.telegramChatId) cust.telegramChatId = String(customer.telegramChatId);
     }
 
     const resolvedItems = [];
     let estimatedPrice = 0;
+    let requiredLeadDays = 3;
     for (const it of items) {
       const p = this.products.find((pr) => pr.id === Number(it.productId) && pr.isActive);
-      if (!p) continue;
-      const qty = Math.max(1, Number(it.quantity || 1));
+      if (!p) {
+        throw new Error('Один или несколько выбранных товаров недоступны. Обновите корзину и попробуйте снова.');
+      }
+      const qty = Math.max(1, Math.trunc(Number(it.quantity || 1)));
+      requiredLeadDays = Math.max(requiredLeadDays, Number(p.leadDays || 3));
       estimatedPrice += p.price * qty;
       resolvedItems.push({ productId: p.id, title: p.title, quantity: qty, unitPrice: p.price });
+    }
+
+    const dateCheck = validateLeadDate(desiredDate, requiredLeadDays);
+    if (!dateCheck.valid) {
+      throw new Error(dateCheck.message);
     }
 
     const { orderNumber, accessToken } = generateOrderIdentifiers();
@@ -244,6 +425,7 @@ export class DemoRepository {
       meetingNote: meetingNote || '',
       tgMessageId: null,
       createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
       customer: { ...cust },
       items: resolvedItems,
       customSpec: customSpec ? { ...customSpec } : null,
@@ -257,6 +439,17 @@ export class DemoRepository {
     if (ord) ord.tgMessageId = tgMessageId;
   }
 
+  async getCustomerTelegramChatIdByOrderId(orderId) {
+    const ord = this.orders.find((o) => o.id === Number(orderId));
+    if (!ord) return null;
+    const cust = this.customers.find((c) => c.phone === ord.customer.phone);
+    return cust?.telegramChatId ? String(cust.telegramChatId) : null;
+  }
+
+  async getOrderById(orderId) {
+    return this.orders.find((o) => o.id === Number(orderId)) || null;
+  }
+
   async getOrderByNumber(orderNumber, accessToken = null) {
     const ord = this.orders.find((o) => o.orderNumber === orderNumber);
     if (!ord) return null;
@@ -268,10 +461,17 @@ export class DemoRepository {
     return [...this.orders];
   }
 
+  async listActiveOrdersByPhone(phone) {
+    return this.orders.filter(
+      (order) => order.status !== 'completed' && phonesMatch(order.customer.phone, phone),
+    );
+  }
+
   async updateOrderStatus(orderId, status) {
     const ord = this.orders.find((o) => o.id === Number(orderId));
     if (!ord) return null;
     ord.status = status;
+    ord.updatedAt = new Date().toISOString();
     return ord;
   }
 }
