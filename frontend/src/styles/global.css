@@ -557,7 +557,7 @@ a.hero-contact-link:hover {
   background: transparent;
   color: transparent;
   opacity: 0;
-  cursor: default;
+  cursor: pointer;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
