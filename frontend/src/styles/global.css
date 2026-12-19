@@ -611,6 +611,36 @@ a.hero-contact-link:hover {
   }
 }
 
+.order-completed-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 18px;
+  border: 1px solid #b5c7b0;
+  background-color: var(--accent-sage-bg);
+  color: var(--accent-sage);
+}
+
+.order-completed-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background-color: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.order-completed-close:hover {
+  background-color: rgba(74, 99, 80, 0.12);
+}
+
 .live-badge {
   display: inline-flex;
   align-items: center;

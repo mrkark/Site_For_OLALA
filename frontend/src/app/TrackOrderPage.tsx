@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { ArrowLeft, RefreshCw, Search } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, CheckCircle2, RefreshCw, Search, X } from 'lucide-react';
 import type { OrderRecord } from '../types';
 import { trackOrders } from '../lib/api';
 import { OrderStatusCard } from '../components/order/OrderStatusCard';
@@ -17,14 +17,29 @@ export function TrackOrderPage({ onBack }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [liveStatus, setLiveStatus] = useState<LiveStatus>('connecting');
+  const [completedNotice, setCompletedNotice] = useState<string[] | null>(null);
+  const previousOrdersRef = useRef<OrderRecord[] | null>(null);
+
+  const applyOrders = (nextOrders: OrderRecord[]) => {
+    const prev = previousOrdersRef.current;
+    if (prev && prev.length > 0) {
+      const nextIds = new Set(nextOrders.map((order) => order.id));
+      const removed = prev.filter((order) => !nextIds.has(order.id));
+      if (removed.length > 0) {
+        setCompletedNotice(removed.map((order) => order.orderNumber));
+      }
+    }
+    previousOrdersRef.current = nextOrders;
+    setOrders(nextOrders);
+  };
 
   const lookup = async (phoneValue = phone) => {
     setLoading(true);
     setError(null);
     try {
       const res = await trackOrders(phoneValue.trim());
-      setOrders(res.orders);
       setTrackedPhone(phoneValue.trim());
+      applyOrders(res.orders);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось найти заказы');
     } finally {
@@ -38,6 +53,8 @@ export function TrackOrderPage({ onBack }: Props) {
   };
 
   const reset = () => {
+    previousOrdersRef.current = null;
+    setCompletedNotice(null);
     setOrders(null);
     setTrackedPhone(null);
     setError(null);
@@ -52,7 +69,7 @@ export function TrackOrderPage({ onBack }: Props) {
     const onOrdersEvent = (event: MessageEvent) => {
       try {
         const data = JSON.parse(event.data);
-        if (Array.isArray(data?.orders)) setOrders(data.orders);
+        if (Array.isArray(data?.orders)) applyOrders(data.orders);
       } catch {
         // ignore malformed SSE payload
       }
@@ -104,10 +121,34 @@ export function TrackOrderPage({ onBack }: Props) {
                 ? 'Онлайн-обновление переподключается...'
                 : 'Подключаем онлайн-обновления...'}
           </div>
+          {completedNotice && completedNotice.length > 0 && (
+            <div className="order-completed-notice" role="status" aria-live="polite">
+              <CheckCircle2 size={22} style={{ flexShrink: 0, marginTop: 2 }} />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <strong>
+                  {completedNotice.length === 1
+                    ? `Заказ ${completedNotice[0]} завершён!`
+                    : `Завершены заказы: ${completedNotice.join(', ')}`}
+                </strong>
+                <div style={{ fontSize: '0.88rem', marginTop: 2 }}>
+                  Спасибо, что выбирали OLALAВкусная страна. Завершённые заказы больше не
+                  отображаются среди активных.
+                </div>
+              </div>
+              <button
+                type="button"
+                className="order-completed-close"
+                onClick={() => setCompletedNotice(null)}
+                aria-label="Скрыть уведомление о завершении заказа"
+              >
+                <X size={16} />
+              </button>
+            </div>
+          )}
           {error && (
             <div style={{ color: '#a12a2a', fontSize: '0.9rem', fontWeight: 500 }}>{error}</div>
           )}
-          {orders.length === 0 ? (
+          {orders.length === 0 && !completedNotice ? (
             <div
               style={{
                 padding: 24,

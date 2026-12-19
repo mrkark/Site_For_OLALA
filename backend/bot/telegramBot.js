@@ -115,6 +115,13 @@ function buildAdminMenuKeyboard() {
   return new InlineKeyboard().text('📋 Последние заказы', 'adm_orders');
 }
 
+function buildOrderActionsKeyboard(order) {
+  if (order.status === 'completed' || order.status === 'cancelled') {
+    return buildAdminMenuKeyboard();
+  }
+  return buildAdminStatusKeyboard(order.id);
+}
+
 function buildAccessDeniedText() {
   return [
     'Это служебный бот кондитерской OLALAВкусная страна.',
@@ -185,7 +192,7 @@ export function createOrderBot({
     if (!adminChatIds.length) {
       return { sent: false, reason: 'telegram_not_configured', preview: messageText };
     }
-    const keyboard = buildAdminStatusKeyboard(order.id);
+    const keyboard = buildOrderActionsKeyboard(order);
     let sentAny = false;
     let firstMessageId = null;
     const errors = [];
@@ -305,7 +312,7 @@ export function createOrderBot({
           return;
         }
         await ctx.reply(formatTelegramOrderMessage(order, appBaseUrl), {
-          reply_markup: buildAdminStatusKeyboard(order.id),
+          reply_markup: buildOrderActionsKeyboard(order),
         });
         return;
       }
@@ -316,6 +323,16 @@ export function createOrderBot({
         return;
       }
       const [, orderId, nextStatus] = statusMatch;
+      const existing = await repo.getOrderById(Number(orderId));
+      if (!existing) {
+        await ctx.answerCallbackQuery({ text: 'Заказ не найден', show_alert: true });
+        return;
+      }
+      if (existing.status === 'completed' || existing.status === 'cancelled') {
+        const label = existing.status === 'completed' ? 'Заказ уже завершён и закрыт' : 'Заказ уже отменён';
+        await ctx.answerCallbackQuery({ text: label, show_alert: true });
+        return;
+      }
       const updated = await repo.updateOrderStatus(Number(orderId), nextStatus);
       if (!updated) {
         await ctx.answerCallbackQuery({ text: 'Заказ не найден', show_alert: true });
@@ -325,9 +342,9 @@ export function createOrderBot({
       const text = formatTelegramOrderMessage(updated, appBaseUrl);
       try {
         if (ctx.callbackQuery.message?.caption !== undefined) {
-          await ctx.editMessageCaption({ caption: text, reply_markup: buildAdminStatusKeyboard(updated.id) });
+          await ctx.editMessageCaption({ caption: text, reply_markup: buildOrderActionsKeyboard(updated) });
         } else {
-          await ctx.editMessageText(text, { reply_markup: buildAdminStatusKeyboard(updated.id) });
+          await ctx.editMessageText(text, { reply_markup: buildOrderActionsKeyboard(updated) });
         }
       } catch {
         // Ignore "message is not modified" and similar Telegram errors

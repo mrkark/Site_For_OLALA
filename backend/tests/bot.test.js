@@ -244,4 +244,21 @@ test('Admin receives new ready-set orders and can view/update them in the bot', 
   assert.match(edited.payload.text, /Статус: В работе/);
   // Admin-only bot does not send customer-facing messages
   assert.ok(!env.calls.some((c) => c.method === 'sendMessage' && String(c.payload.chat_id) === '555'));
+
+  // Completing closes the order: status buttons are removed, reopening is rejected
+  env.calls.length = 0;
+  await env.clickCallback('ord_status:1:completed');
+  assert.equal(repo.orders[0].status, 'completed');
+  const completedEdit = env.calls.find((c) => c.method === 'editMessageText');
+  assert.match(completedEdit.payload.text, /Статус: Завершён/);
+  assert.deepEqual(
+    completedEdit.payload.reply_markup.inline_keyboard.flat().map((b) => b.callback_data),
+    ['adm_orders'],
+  );
+
+  env.calls.length = 0;
+  await env.clickCallback('ord_status:1:confirmed');
+  assert.equal(repo.orders[0].status, 'completed');
+  const reopenAnswer = env.calls.find((c) => c.method === 'answerCallbackQuery');
+  assert.match(reopenAnswer.payload.text, /уже завершён/);
 });
