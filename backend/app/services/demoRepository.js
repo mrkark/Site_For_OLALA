@@ -1,6 +1,7 @@
 import { config } from '../core/config.js';
 import { hashPassword } from '../core/auth.js';
 import { formatProductRow, generateOrderIdentifiers, slugify, validateLeadDate, phonesMatch } from './mappers.js';
+import { emitOrderUpdated } from './orderEvents.js';
 
 export class DemoRepository {
   constructor() {
@@ -431,6 +432,7 @@ export class DemoRepository {
       customSpec: customSpec ? { ...customSpec } : null,
     };
     this.orders.unshift(order);
+    emitOrderUpdated(order);
     return order;
   }
 
@@ -472,6 +474,7 @@ export class DemoRepository {
     if (!ord) return null;
     ord.status = status;
     ord.updatedAt = new Date().toISOString();
+    emitOrderUpdated(ord);
     return ord;
   }
 }

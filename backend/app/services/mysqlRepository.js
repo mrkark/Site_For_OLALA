@@ -4,6 +4,7 @@ import mysql from 'mysql2/promise';
 import { config } from '../core/config.js';
 import { hashPassword } from '../core/auth.js';
 import { formatProductRow, generateOrderIdentifiers, slugify, validateLeadDate, phonesMatch } from './mappers.js';
+import { emitOrderUpdated } from './orderEvents.js';
 
 export class MysqlRepository {
   constructor() {
@@ -377,7 +378,9 @@ export class MysqlRepository {
       }
 
       await conn.commit();
-      return this.getOrderByNumber(orderNumber, accessToken);
+      const createdOrder = await this.getOrderByNumber(orderNumber, accessToken);
+      if (createdOrder) emitOrderUpdated(createdOrder);
+      return createdOrder;
     } catch (err) {
       await conn.rollback();
       throw err;
@@ -490,6 +493,8 @@ export class MysqlRepository {
     await this.pool.query('UPDATE orders SET status = ? WHERE id = ?', [status, orderId]);
     const [rows] = await this.pool.query('SELECT order_number AS orderNumber FROM orders WHERE id = ?', [orderId]);
     if (!rows.length) return null;
-    return this.getOrderByNumber(rows[0].orderNumber);
+    const updated = await this.getOrderByNumber(rows[0].orderNumber);
+    if (updated) emitOrderUpdated(updated);
+    return updated;
   }
 }

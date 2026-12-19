@@ -1,11 +1,74 @@
 import { Router } from 'express';
 import { uploadMiddleware, toPublicUploadUrl } from '../services/uploadService.js';
 import { validateLeadDate, phonesMatch } from '../services/mappers.js';
+import { orderEvents } from '../services/orderEvents.js';
 
 function isValidPhone(phone) {
   if (!/^[+\d\s()\-]+$/.test(phone)) return false;
   const digits = phone.replace(/\D/g, '');
   return digits.length >= 7 && digits.length <= 15;
+}
+
+function sanitizePublicOrder(order) {
+  const { accessToken: _accessToken, ...publicOrder } = order;
+  return publicOrder;
+}
+
+function createSseSession(req, res) {
+  res.status(200);
+  res.set({
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no',
+  });
+  res.flushHeaders?.();
+  res.write(': connected\n\n');
+
+  const heartbeat = setInterval(() => {
+    if (!res.writableEnded) {
+      try {
+        res.write(': ping\n\n');
+      } catch {
+        // ignore write errors on closing connections
+      }
+    }
+  }, 25000);
+  heartbeat.unref?.();
+
+  const cleanups = [];
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    clearInterval(heartbeat);
+    for (const fn of cleanups) {
+      try {
+        fn();
+      } catch {
+        // ignore cleanup errors
+      }
+    }
+    cleanups.length = 0;
+    try {
+      if (!res.writableEnded) res.end();
+    } catch {
+      // ignore
+    }
+  };
+  req.on('close', close);
+  res.on('close', close);
+
+  return {
+    send(event, payload) {
+      if (closed || res.writableEnded) return;
+      res.write(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`);
+    },
+    onCleanup(fn) {
+      if (closed) fn();
+      else cleanups.push(fn);
+    },
+  };
 }
 
 export function createPublicRouter(repo, telegramService, dbMode) {
@@ -147,9 +210,68 @@ export function createPublicRouter(repo, telegramService, dbMode) {
         });
       }
       // Не отдаём секретные токены доступа при поиске только по телефону
-      return res.json({
-        orders: orders.map(({ accessToken: _accessToken, ...publicOrder }) => publicOrder),
-      });
+      return res.json({ orders: orders.map(sanitizePublicOrder) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // SSE-поток для страницы «Статус заказа»: мгновенные обновления всех активных заказов по телефону
+  router.get('/orders/stream', async (req, res, next) => {
+    try {
+      const phone = String(req.query.phone || '').trim();
+      if (!phone || !isValidPhone(phone)) {
+        return res.status(400).json({ error: 'Укажите корректный номер телефона' });
+      }
+
+      const sse = createSseSession(req, res);
+      const sendOrders = async () => {
+        const orders = await repo.listActiveOrdersByPhone(phone);
+        sse.send('orders', { orders: orders.map(sanitizePublicOrder) });
+      };
+      const handler = async (updatedOrder) => {
+        if (!phonesMatch(updatedOrder?.customer?.phone, phone)) return;
+        try {
+          await sendOrders();
+        } catch (err) {
+          console.error('[SSE] Ошибка обновления заказов по телефону:', err.message);
+        }
+      };
+
+      orderEvents.on('order:updated', handler);
+      sse.onCleanup(() => orderEvents.off('order:updated', handler));
+
+      await sendOrders();
+      return undefined;
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // SSE-поток для прямой ссылки на заказ (по номеру и токену)
+  router.get('/orders/:orderNumber/stream', async (req, res, next) => {
+    try {
+      const token = String(req.query.token || '');
+      if (!token) {
+        return res.status(403).json({ error: 'Требуется токен доступа к заказу' });
+      }
+      const initialOrder = await repo.getOrderByNumber(req.params.orderNumber, token);
+      if (!initialOrder) {
+        return res.status(404).json({ error: 'Заказ не найден или неверный токен' });
+      }
+
+      const sse = createSseSession(req, res);
+      sse.send('order', { order: sanitizePublicOrder(initialOrder) });
+
+      const channel = `order:${initialOrder.orderNumber}`;
+      const handler = (updatedOrder) => {
+        if (updatedOrder.orderNumber === initialOrder.orderNumber) {
+          sse.send('order', { order: sanitizePublicOrder(updatedOrder) });
+        }
+      };
+      orderEvents.on(channel, handler);
+      sse.onCleanup(() => orderEvents.off(channel, handler));
+      return undefined;
     } catch (err) {
       next(err);
     }

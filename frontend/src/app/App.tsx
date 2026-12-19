@@ -143,13 +143,10 @@ export function App() {
 
           <nav className="nav-desktop" aria-label="Основная навигация">
             <a href="#catalog" className="nav-link">
-              Готовые наборы
+              Каталог
             </a>
             <a href="#constructor" className="nav-link">
-              Собрать свой заказ
-            </a>
-            <a href="#process" className="nav-link">
-              Сроки и встреча
+              Собрать заказ
             </a>
             <a
               href="/track"
@@ -167,35 +164,15 @@ export function App() {
           </nav>
 
           <div className="nav-actions">
-            <div className="nav-contact-icons">
-              <a
-                href={CONTACTS.phoneHref}
-                className="nav-icon-link"
-                aria-label={`Позвонить: ${CONTACTS.phoneDisplay}`}
-                title={CONTACTS.phoneDisplay}
-              >
-                <Phone size={17} />
-              </a>
-              <a
-                href={CONTACTS.instagramUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="nav-icon-link"
-                aria-label={`Instagram ${CONTACTS.instagramHandle}`}
-                title={`Instagram ${CONTACTS.instagramHandle}`}
-              >
-                <Instagram size={17} />
-              </a>
-            </div>
-
             <button
               type="button"
               className="btn btn-dark nav-order-btn"
               onClick={() => setDrawerOpen(true)}
-              style={{ padding: '10px 16px', fontSize: '0.875rem', whiteSpace: 'nowrap' }}
+              aria-label={`Мой заказ${totalItemsCount > 0 ? `, позиций: ${totalItemsCount}` : ''}`}
             >
               <ShoppingBag size={16} />
-              Мой заказ {totalItemsCount > 0 ? `(${totalItemsCount})` : ''}
+              <span className="nav-order-text">Мой заказ</span>
+              {totalItemsCount > 0 && <span className="nav-order-badge">{totalItemsCount}</span>}
             </button>
 
             <button
@@ -212,13 +189,10 @@ export function App() {
 
         <div className={`nav-mobile-panel ${mobileMenuOpen ? 'is-open' : ''}`}>
           <a href="#catalog" className="nav-link" onClick={() => setMobileMenuOpen(false)}>
-            Готовые наборы
+            Каталог
           </a>
           <a href="#constructor" className="nav-link" onClick={() => setMobileMenuOpen(false)}>
-            Собрать свой заказ
-          </a>
-          <a href="#process" className="nav-link" onClick={() => setMobileMenuOpen(false)}>
-            Сроки и встреча
+            Собрать заказ
           </a>
           <a
             href="/track"

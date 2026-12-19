@@ -167,6 +167,124 @@ test('Customer can find all non-completed orders by phone only, including status
   }
 });
 
+async function readSseEvent(reader, state = { buffer: '' }) {
+  const decoder = new TextDecoder();
+  while (true) {
+    const idx = state.buffer.indexOf('\n\n');
+    if (idx !== -1) {
+      const block = state.buffer.slice(0, idx);
+      state.buffer = state.buffer.slice(idx + 2);
+      const eventLine = block.split('\n').find((line) => line.startsWith('event:'));
+      const dataLine = block.split('\n').find((line) => line.startsWith('data:'));
+      if (eventLine && dataLine) {
+        return {
+          event: eventLine.slice(6).trim(),
+          data: JSON.parse(dataLine.slice(5).trim()),
+          state,
+        };
+      }
+      continue;
+    }
+    const { value, done } = await reader.read();
+    if (done) throw new Error('SSE stream closed');
+    state.buffer += decoder.decode(value, { stream: true });
+  }
+}
+
+test('SSE streams push order status updates instantly for token link and phone lookup', async () => {
+  const srv = await startTestServer();
+  const controllers = [];
+  try {
+    const postJson = (url, body, headers = {}) =>
+      fetch(`${srv.baseUrl}${url}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...headers },
+        body: JSON.stringify(body),
+      });
+
+    const phone = '+375 (29) 994-54-06';
+    const createdRes = await postJson('/api/orders', {
+      fullName: 'Валера',
+      phone,
+      desiredDate: futureDate(4),
+      items: [{ productId: 1, quantity: 1 }],
+    });
+    assert.equal(createdRes.status, 201);
+    const created = (await createdRes.json()).order;
+
+    const phoneCtrl = new AbortController();
+    controllers.push(phoneCtrl);
+    const phoneStreamRes = await fetch(
+      `${srv.baseUrl}/api/orders/stream?phone=${encodeURIComponent(phone)}`,
+      { signal: phoneCtrl.signal },
+    );
+    assert.equal(phoneStreamRes.status, 200);
+    assert.match(phoneStreamRes.headers.get('content-type') || '', /text\/event-stream/);
+    const phoneReader = phoneStreamRes.body.getReader();
+    const phoneInitial = await readSseEvent(phoneReader);
+    assert.equal(phoneInitial.event, 'orders');
+    assert.equal(phoneInitial.data.orders.length, 1);
+    assert.equal(phoneInitial.data.orders[0].status, 'new');
+    assert.ok(!('accessToken' in phoneInitial.data.orders[0]));
+    let phoneState = phoneInitial.state;
+
+    const tokenCtrl = new AbortController();
+    controllers.push(tokenCtrl);
+    const tokenStreamRes = await fetch(
+      `${srv.baseUrl}/api/orders/${created.orderNumber}/stream?token=${created.accessToken}`,
+      { signal: tokenCtrl.signal },
+    );
+    assert.equal(tokenStreamRes.status, 200);
+    const tokenReader = tokenStreamRes.body.getReader();
+    const tokenInitial = await readSseEvent(tokenReader);
+    assert.equal(tokenInitial.event, 'order');
+    assert.equal(tokenInitial.data.order.status, 'new');
+    assert.ok(!('accessToken' in tokenInitial.data.order));
+    let tokenState = tokenInitial.state;
+
+    const loginRes = await postJson('/api/admin/login', {
+      login: config.adminDefaultLogin,
+      password: config.adminDefaultPassword,
+    });
+    const { token } = await loginRes.json();
+    const updateStatus = (status) =>
+      fetch(`${srv.baseUrl}/api/admin/orders/${created.id}/status`, {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      });
+
+    assert.equal((await updateStatus('confirmed')).status, 200);
+
+    const phoneUpdate = await readSseEvent(phoneReader, phoneState);
+    assert.equal(phoneUpdate.event, 'orders');
+    assert.equal(phoneUpdate.data.orders[0].status, 'confirmed');
+    phoneState = phoneUpdate.state;
+
+    const tokenUpdate = await readSseEvent(tokenReader, tokenState);
+    assert.equal(tokenUpdate.event, 'order');
+    assert.equal(tokenUpdate.data.order.status, 'confirmed');
+    assert.ok(tokenUpdate.data.order.updatedAt);
+    tokenState = tokenUpdate.state;
+
+    // Completed orders disappear from the phone stream immediately
+    assert.equal((await updateStatus('completed')).status, 200);
+    const phoneAfterComplete = await readSseEvent(phoneReader, phoneState);
+    assert.equal(phoneAfterComplete.event, 'orders');
+    assert.equal(phoneAfterComplete.data.orders.length, 0);
+
+    const tokenAfterComplete = await readSseEvent(tokenReader, tokenState);
+    assert.equal(tokenAfterComplete.event, 'order');
+    assert.equal(tokenAfterComplete.data.order.status, 'completed');
+
+    phoneReader.cancel().catch(() => {});
+    tokenReader.cancel().catch(() => {});
+  } finally {
+    for (const ctrl of controllers) ctrl.abort();
+    await srv.close();
+  }
+});
+
 test('Order endpoint validates phone, product availability and product lead time', async () => {
   const srv = await startTestServer();
   try {

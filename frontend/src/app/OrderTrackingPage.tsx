@@ -11,10 +11,13 @@ interface Props {
   onOpenTrack?: () => void;
 }
 
+type LiveStatus = 'connecting' | 'online' | 'offline';
+
 export function OrderTrackingPage({ orderNumber, token, onBack, onOpenTrack }: Props) {
   const [order, setOrder] = useState<OrderRecord | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [liveStatus, setLiveStatus] = useState<LiveStatus>('connecting');
 
   const loadOrder = useCallback(async () => {
     setLoading(true);
@@ -33,9 +36,33 @@ export function OrderTrackingPage({ orderNumber, token, onBack, onOpenTrack }: P
     loadOrder();
   }, [loadOrder]);
 
+  const hasOrder = Boolean(order);
+  useEffect(() => {
+    if (!hasOrder || !token) return undefined;
+    setLiveStatus('connecting');
+    const es = new EventSource(
+      `/api/orders/${encodeURIComponent(orderNumber)}/stream?token=${encodeURIComponent(token)}`,
+    );
+    const onOrderEvent = (event: MessageEvent) => {
+      try {
+        const data = JSON.parse(event.data);
+        if (data?.order) setOrder(data.order);
+      } catch {
+        // ignore malformed SSE payload
+      }
+    };
+    es.addEventListener('order', onOrderEvent as EventListener);
+    es.onopen = () => setLiveStatus('online');
+    es.onerror = () => setLiveStatus('offline');
+    return () => {
+      es.removeEventListener('order', onOrderEvent as EventListener);
+      es.close();
+    };
+  }, [hasOrder, orderNumber, token]);
+
   return (
     <div className="container" style={{ paddingBlock: 56, maxWidth: 820 }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 24 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 16 }}>
         <button type="button" className="btn btn-secondary" onClick={onBack}>
           <ArrowLeft size={16} /> Вернуться на витрину
         </button>
@@ -50,6 +77,24 @@ export function OrderTrackingPage({ orderNumber, token, onBack, onOpenTrack }: P
           </button>
         )}
       </div>
+
+      {order && (
+        <div
+          className={`live-badge ${
+            liveStatus === 'online' ? 'is-online' : liveStatus === 'offline' ? 'is-offline' : ''
+          }`}
+          style={{ marginBottom: 18 }}
+          role="status"
+          aria-live="polite"
+        >
+          <span className="live-dot" aria-hidden="true" />
+          {liveStatus === 'online'
+            ? 'Статус обновляется онлайн — без перезагрузки страницы'
+            : liveStatus === 'offline'
+              ? 'Онлайн-обновление переподключается...'
+              : 'Подключаем онлайн-обновления...'}
+        </div>
+      )}
 
       {error ? (
         <div

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowLeft, RefreshCw, Search } from 'lucide-react';
 import type { OrderRecord } from '../types';
 import { trackOrders } from '../lib/api';
@@ -8,11 +8,15 @@ interface Props {
   onBack: () => void;
 }
 
+type LiveStatus = 'connecting' | 'online' | 'offline';
+
 export function TrackOrderPage({ onBack }: Props) {
   const [phone, setPhone] = useState('');
   const [orders, setOrders] = useState<OrderRecord[] | null>(null);
+  const [trackedPhone, setTrackedPhone] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [liveStatus, setLiveStatus] = useState<LiveStatus>('connecting');
 
   const lookup = async (phoneValue = phone) => {
     setLoading(true);
@@ -20,6 +24,7 @@ export function TrackOrderPage({ onBack }: Props) {
     try {
       const res = await trackOrders(phoneValue.trim());
       setOrders(res.orders);
+      setTrackedPhone(phoneValue.trim());
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не удалось найти заказы');
     } finally {
@@ -34,9 +39,32 @@ export function TrackOrderPage({ onBack }: Props) {
 
   const reset = () => {
     setOrders(null);
+    setTrackedPhone(null);
     setError(null);
     setPhone('');
+    setLiveStatus('connecting');
   };
+
+  useEffect(() => {
+    if (!trackedPhone) return undefined;
+    setLiveStatus('connecting');
+    const es = new EventSource(`/api/orders/stream?phone=${encodeURIComponent(trackedPhone)}`);
+    const onOrdersEvent = (event: MessageEvent) => {
+      try {
+        const data = JSON.parse(event.data);
+        if (Array.isArray(data?.orders)) setOrders(data.orders);
+      } catch {
+        // ignore malformed SSE payload
+      }
+    };
+    es.addEventListener('orders', onOrdersEvent as EventListener);
+    es.onopen = () => setLiveStatus('online');
+    es.onerror = () => setLiveStatus('offline');
+    return () => {
+      es.removeEventListener('orders', onOrdersEvent as EventListener);
+      es.close();
+    };
+  }, [trackedPhone]);
 
   return (
     <div className="container" style={{ paddingBlock: 56, maxWidth: 860 }}>
@@ -62,12 +90,39 @@ export function TrackOrderPage({ onBack }: Props) {
               Активных заказов: {orders.length}
             </span>
           </div>
+          <div
+            className={`live-badge ${
+              liveStatus === 'online' ? 'is-online' : liveStatus === 'offline' ? 'is-offline' : ''
+            }`}
+            role="status"
+            aria-live="polite"
+          >
+            <span className="live-dot" aria-hidden="true" />
+            {liveStatus === 'online'
+              ? 'Статусы обновляются онлайн — без перезагрузки страницы'
+              : liveStatus === 'offline'
+                ? 'Онлайн-обновление переподключается...'
+                : 'Подключаем онлайн-обновления...'}
+          </div>
           {error && (
             <div style={{ color: '#a12a2a', fontSize: '0.9rem', fontWeight: 500 }}>{error}</div>
           )}
-          {orders.map((order) => (
-            <OrderStatusCard key={order.id} order={order} />
-          ))}
+          {orders.length === 0 ? (
+            <div
+              style={{
+                padding: 24,
+                borderRadius: 18,
+                backgroundColor: 'var(--bg-card)',
+                border: '1px solid var(--border-subtle)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              Активных заказов с этим номером телефона сейчас нет. Возможно, заказ уже завершён —
+              свяжитесь с кондитером, если нужна дополнительная информация.
+            </div>
+          ) : (
+            orders.map((order) => <OrderStatusCard key={order.id} order={order} />)
+          )}
         </div>
       ) : (
         <>
@@ -115,8 +170,8 @@ export function TrackOrderPage({ onBack }: Props) {
             </button>
 
             <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
-              Показываем все заказы с этим номером телефона, кроме уже завершённых. Если заказ
-              завершён или номер не находится — свяжитесь с кондитером по телефону или в Instagram.
+              Показываем все заказы с этим номером телефона, кроме уже завершённых. Статусы
+              обновляются на странице автоматически, как только кондитер меняет статус заказа.
             </p>
           </form>
         </>
